@@ -1,0 +1,51 @@
+name: CTI Daily Report — Every 3 Hours
+
+on:
+  schedule:
+    # Runs at :00 every 3 hours UTC: 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00
+    - cron: '0 */3 * * *'
+
+  # Allow manual trigger from GitHub UI (useful for testing)
+  workflow_dispatch:
+
+jobs:
+  generate-and-send-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+
+      # ── 1. CHECK OUT REPO ────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. SET UP PYTHON ─────────────────────────────────────────────────────
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      # ── 3. INSTALL DEPENDENCIES ──────────────────────────────────────────────
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # ── 4. RUN CTI REPORT PIPELINE ───────────────────────────────────────────
+      - name: Generate and send CTI report
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GMAIL_USER:        ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASS:    ${{ secrets.GMAIL_APP_PASS }}
+          RECIPIENT_EMAIL:   ${{ secrets.RECIPIENT_EMAIL }}
+        run: python generate_report.py
+
+      # ── 5. UPLOAD REPORT AS ARTIFACT (optional, keeps last 7 days) ───────────
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cti-report-${{ github.run_id }}
+          path: '*.html'
+          retention-days: 7
